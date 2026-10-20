@@ -235,6 +235,20 @@ Use two human accounts and SaucyBot: one human posting account and one reader. S
 - Action: Upgrade a stopped single-server installation with a backup, start the new bot, and inspect its original server’s `/cap_status` before sending more messages.
   Expected: Existing daily counts and overrides import once into the owning server. Other servers start independently; restarting does not re-import stale legacy counts.
 
+## Pistol tweet-only counting
+
+Verify Pistol's quota uses tweet links in both live events and recovered history. Enable Message Content before restarting, use a private channel, and restore test caps afterward.
+
+- Action: After enabling Message Content Intent in the Discord Developer Portal and restarting, reset Pistol's counters in a private test channel. Send ordinary chat like `170 dmg and then they both died by trading`, an emoji-only post, a profile link, and one message containing `https://x.com/nocontextmemes/status/2112284659266568471`. Inspect `/cap_status user:@Pistol`.
+  Expected: Pistol shows 1 sent and 1 retained. Only the tweet message is eligible for cap deletion; commentary or multiple tweet links in one message still count once. Other users and SaucyBot still count ordinary messages. Previously counted chat that is still visible is refunded from sent during recovery, including the reported 4 sent / 0 retained case, which becomes 0 / 0.
+- Action: With the bot stopped, post Pistol chat and a tweet link; restart and wait for history recovery. Compare Pistol's status and send more chat while over cap.
+  Expected: Recovery adds only the tweet to sent/retained. Previously tracked surviving chat is removed from retained candidates without deleting the Discord post; sent is reduced once for confirmed chat, while missing/deleted tweets keep their sent count. Further chat does not change counts or trigger deletion.
+- Action: Run scripts/preview_pistol_filter.py with ordinary chat, a valid tweet URL, and ordinary chat with --user-id 7.
+  Expected: The isolated preview reports quota eligibility no, yes, and yes. It needs no credentials and changes no saved state; --plain removes emojis.
+
+- Action: Run scripts/preview_pistol_recovery.py with --scenario chat, --scenario mixed and --scenario reset.
+  Expected: Two history scans change saved sent from 4 to 0, 6 to 2, and 0 to 0, respectively; retained ends at 0, 1 and 0. Temporary databases isolate the check from the running bot. The mixed case preserves one deleted tweet in sent.
+
 ## Maximum Pistol/Saucy summary
 
 Check the shared display while verifying that the two accounts still have independent caps. Use a test server and restore previous caps afterward.

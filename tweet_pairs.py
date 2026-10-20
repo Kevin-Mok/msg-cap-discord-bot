@@ -1,11 +1,20 @@
 """Persist exact reply links and select eligible Pistol/Saucy cleanup pairs."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Mapping
 
 PISTOL_ID = 142822767497052161
 SAUCY_ID = 647368715742216193
+TWEET_URL = re.compile(
+    r'(?<![\w/:.])https?://(?:www\.|mobile\.)?(?:x\.com|twitter\.com)/'
+    r'''(?:[a-z0-9_]+|i/web)/status/[0-9]+(?=$|[/?#>\s)\],!;:'"]|\.(?=$|\s))''', re.IGNORECASE)
+
+
+def counts_message(user_id: int, content: str) -> bool:
+    """Pistol shares a tweet budget; ordinary chat never consumes it."""
+    return user_id != PISTOL_ID or TWEET_URL.search(content) is not None
 
 
 def reply_source(message: object, channel_id: int) -> int | None:

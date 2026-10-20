@@ -153,7 +153,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         def message(mid, uid, source=None, source_channel=123):
             return SimpleNamespace(id=mid, channel=client.channel, guild=SimpleNamespace(id=456),
                 author=SimpleNamespace(id=uid, display_name=str(uid), bot=uid == SAUCY),
-                webhook_id=None, content='', created_at=self.now,
+                webhook_id=None, content=f'https://x.com/user/status/{mid}', created_at=self.now,
                 reference=None if source is None else SimpleNamespace(message_id=source, channel_id=source_channel))
         for post in (message(1, PISTOL), message(10, SAUCY, 1), message(2, PISTOL),
                      message(11, SAUCY, 2), message(12, SAUCY, 1, 999)):
@@ -167,7 +167,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         def message(mid, uid, source=None):
             return SimpleNamespace(id=mid, channel=SimpleNamespace(id=123), guild=SimpleNamespace(id=456),
                 author=SimpleNamespace(id=uid, display_name=str(uid), bot=uid == SAUCY),
-                webhook_id=None, content='', created_at=self.now - timedelta(minutes=1),
+                webhook_id=None, content=f'https://x.com/user/status/{mid}', created_at=self.now - timedelta(minutes=1),
                 reference=None if source is None else SimpleNamespace(message_id=source, channel_id=123))
         async def history(**kwargs):
             for post in (message(1, PISTOL), message(10, SAUCY, 1),

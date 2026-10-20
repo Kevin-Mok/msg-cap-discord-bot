@@ -1,5 +1,8 @@
 # Engineering lessons
 
+## 2026-10-20 — Content-dependent quota filters
+- Apply tweet eligibility at both live ingestion and restart history boundaries. Request Message Content on the shared gateway and standalone client, and update Developer Portal setup guidance; otherwise Discord can supply empty content. When introducing a counting filter, refund stored active events that history positively identifies as ineligible, even when already unretained. Preserve missing/deleted message totals whose content cannot be classified; update active events and sent together, once, in the existing transaction.
+
 ## 2026-10-02 — REST transport failures and persistent-state checks
 - discord.py can propagate OSError/TimeoutError and aiohttp transport failures in addition to HTTPException. Normalize these at the REST boundary so a transient failure cannot permanently terminate the sticky-counter/midnight worker. Keep a retry-and-recovery regression and ensure a failed worker cannot block shutdown.
 - A database schema version alone does not validate the database. Check expected columns, integrity, and persisted counter/ID consistency before reporting a successful offline check.

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Callable
 import aiohttp
 import discord
 
-from tweet_pairs import reply_source
+from tweet_pairs import counts_message, reply_source
 
 if TYPE_CHECKING:
     from bot import Tracker
@@ -54,6 +54,7 @@ class RestartRecovery:
             before = discord.Object(discord.utils.time_snowflake(tracker.now(), high=True) + 1)
         messages: list[tuple[int, int, str, datetime]] = []
         reply_links: list[tuple[int, int]] = []
+        rejected_ids: list[int] = []
         try:
             # Network waits never hold the accounting lock. Merge only a complete
             # snapshot and preserve mutations received while the history was read.
@@ -65,6 +66,9 @@ class RestartRecovery:
                     words = message.content.lower().split() if not message.author.bot else []
                     if (len(words) >= 2 and words[0] in (f'<@{bot_id}>', f'<@!{bot_id}>')
                             and (words[1] == 'channel' or words[1:] in (['sync'], ['slash', 'sync']))):
+                        continue
+                    if not counts_message(message.author.id, message.content):
+                        rejected_ids.append(message.id)
                         continue
                     source = reply_source(message, tracker.channel_id)
                     if source is not None:
@@ -82,7 +86,7 @@ class RestartRecovery:
                 self.next_attempt = float('-inf')
                 return False
             tracker._reconcile_history(messages, before.id, protected_ids=tracker.seen - initial_seen,
-                                       reply_links=reply_links)
+                                       reply_links=reply_links, rejected_ids=rejected_ids)
             self.pending = False
             LOG.info('Recovered today’s surviving messages in channel %s; saved sent counts preserved.', tracker.channel_id)
             return True

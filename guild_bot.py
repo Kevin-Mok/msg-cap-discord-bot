@@ -46,6 +46,7 @@ def create_guild_client(defaults: Settings, legacy: Store, *, config_path: Path)
             intents.guilds = True
             intents.guild_messages = True
             intents.guild_reactions = True
+            intents.message_content = True
             super().__init__(intents=intents, max_messages=None, allowed_mentions=discord.AllowedMentions.none())
             self.tree = GuildTree(self)
             self.controllers = {}

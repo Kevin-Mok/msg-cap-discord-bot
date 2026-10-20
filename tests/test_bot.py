@@ -365,11 +365,12 @@ class DiscordFixture(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('discord'), 'Install requirements for Discord adapter checks')
 class DiscordAdapterTests(DiscordFixture):
-    async def test_real_client_uses_only_guild_message_reaction_intents_no_cache(self):
+    async def test_real_client_requests_content_for_tweet_filtering_no_cache(self):
         import discord
         self.assertEqual(self.client.intents.value,
-                         discord.Intents.guilds.flag | discord.Intents.guild_messages.flag | discord.Intents.guild_reactions.flag)
-        self.assertFalse(self.client.intents.message_content)
+                         discord.Intents.guilds.flag | discord.Intents.guild_messages.flag
+                         | discord.Intents.guild_reactions.flag | discord.Intents.message_content.flag)
+        self.assertTrue(self.client.intents.message_content)
         self.assertEqual(len(self.client.cached_messages), 0)
 
     async def test_filtering_and_raw_deletes_through_real_adapter(self):
@@ -380,7 +381,7 @@ class DiscordAdapterTests(DiscordFixture):
             return SimpleNamespace(id=mid, channel=SimpleNamespace(id=channel),
                 guild=SimpleNamespace() if guild else None,
                 author=SimpleNamespace(id=7, display_name='Alice', bot=is_bot),
-                webhook_id=webhook, created_at=now)
+                webhook_id=webhook, created_at=now, content='ordinary chat')
         for msg in [message(1, channel=999), message(2, guild=False),
                     message(4, webhook=777)]:
             await self.client.on_message(msg)
@@ -420,12 +421,13 @@ class DiscordAdapterTests(DiscordFixture):
         source = SimpleNamespace(id=101, author=source_author)
         channel = SimpleNamespace(id=123)
         original = SimpleNamespace(id=101, channel=channel, guild=SimpleNamespace(), author=source_author,
-                                   webhook_id=None, created_at=datetime.now(timezone.utc))
+                                   webhook_id=None, created_at=datetime.now(timezone.utc),
+                                   content='https://x.com/example/status/101')
         reply = SimpleNamespace(id=102, channel=channel, guild=SimpleNamespace(),
                                 author=SimpleNamespace(id=647368715742216193, display_name='SaucyBot', bot=True),
                                 webhook_id=None, created_at=datetime.now(timezone.utc),
                                 reference=SimpleNamespace(message_id=101, channel_id=123, resolved=source),
-                                type=discord.MessageType.reply)
+                                type=discord.MessageType.reply, content='formatted tweet')
         await self.client.process_message(original)
         await self.client.process_message(reply)
         partial.delete.assert_not_awaited()
@@ -457,7 +459,7 @@ class DiscordAdapterTests(DiscordFixture):
                                     author=SimpleNamespace(id=647368715742216193, display_name='SaucyBot', bot=True),
                                     webhook_id=None, created_at=datetime.now(timezone.utc),
                                     reference=SimpleNamespace(message_id=403, channel_id=123, resolved=messages[403]),
-                                    type=discord.MessageType.reply)
+                                    type=discord.MessageType.reply, content='formatted tweet')
             messages[mid] = reply
             await self.client.process_message(reply)
         self.assertEqual(set(messages), {402, 403, 405, 406})
@@ -478,7 +480,7 @@ class DiscordAdapterTests(DiscordFixture):
                                 author=SimpleNamespace(id=647368715742216193, display_name='SaucyBot', bot=True),
                                 webhook_id=None, created_at=datetime.now(timezone.utc),
                                 reference=SimpleNamespace(message_id=201, channel_id=123, resolved=source),
-                                type=discord.MessageType.reply)
+                                type=discord.MessageType.reply, content='formatted tweet')
         await self.client.process_message(reply)
         reply.reference.channel_id = 123
         reply.author = SimpleNamespace(id=12, display_name='Other bot', bot=True)
@@ -499,13 +501,13 @@ class DiscordAdapterTests(DiscordFixture):
         author = SimpleNamespace(id=8008, display_name='Another user', bot=False)
         channel = SimpleNamespace(id=123)
         original = SimpleNamespace(id=301, channel=channel, guild=SimpleNamespace(), author=author,
-                                   webhook_id=None, created_at=datetime.now(timezone.utc))
+                                   webhook_id=None, created_at=datetime.now(timezone.utc), content='ordinary chat')
         reply = SimpleNamespace(id=302, channel=channel, guild=SimpleNamespace(),
                                 author=SimpleNamespace(id=647368715742216193, display_name='SaucyBot', bot=True),
                                 webhook_id=None, created_at=datetime.now(timezone.utc),
                                 reference=SimpleNamespace(message_id=301, channel_id=123,
                                                          resolved=SimpleNamespace(id=301, author=author)),
-                                type=discord.MessageType.reply)
+                                type=discord.MessageType.reply, content='formatted tweet')
         await self.client.process_message(original)
         await self.client.process_message(reply)
         partial.delete.assert_not_awaited()

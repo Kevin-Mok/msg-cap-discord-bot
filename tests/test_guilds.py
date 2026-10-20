@@ -199,7 +199,7 @@ class GuildTests(unittest.IsolatedAsyncioTestCase):
             await controller.reader_task
             await controller.dashboard.refresh()
         self.assertTrue(self.client.intents.guild_reactions)
-        self.assertFalse(self.client.intents.message_content)
+        self.assertTrue(self.client.intents.message_content)
         messages[123][0].reactions = [Reaction(normal=[8])]
         clock[0] += 5
         await self.client.on_raw_reaction_add(SimpleNamespace(channel_id=123, user_id=8, message_id=messages[123][0].id))

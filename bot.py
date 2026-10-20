@@ -21,7 +21,7 @@ from typing import Awaitable, Callable, Sequence, Self, cast
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from tweet_pairs import TweetPairs, reply_source
+from tweet_pairs import PISTOL_ID, TweetPairs, counts_message, reply_source
 
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger('messagecap')
@@ -394,7 +394,8 @@ class Tracker:
 
     def _reconcile_history(self, messages: Sequence[tuple[int, int, str, datetime]], before_id: int,
                            *, protected_ids: set[int] | None = None,
-                           reply_links: Sequence[tuple[int, int]] = ()) -> None:
+                           reply_links: Sequence[tuple[int, int]] = (),
+                           rejected_ids: Sequence[int] = ()) -> None:
         """Atomically merge a complete history snapshot while the caller holds lock."""
         surviving = {}
         for mid, uid, name, created_at in messages:
@@ -407,6 +408,17 @@ class Tracker:
         removed = [mid for mid in self.owners if mid < before_id and mid not in surviving
                    and mid not in (protected_ids or ())]
         with self.store.connection:
+            # Refund only positively identified chat, never an absent/deleted tweet.
+            refunded = [mid for mid in set(rejected_ids)
+                        if mid < before_id and mid not in self.deleted_ids and mid not in (protected_ids or ())
+                        and self.store.connection.execute(
+                            'SELECT 1 FROM events WHERE id=? AND user_id=? AND active=1',
+                            (mid, PISTOL_ID)).fetchone()]
+            self.store.connection.executemany('UPDATE events SET active=0, retained=0 WHERE id=?',
+                                             ((mid,) for mid in refunded))
+            if refunded:
+                self.store.connection.execute('UPDATE users SET sent=sent-? WHERE id=?',
+                                              (len(refunded), PISTOL_ID))
             for mid, (uid, name) in added.items():
                 self.store.connection.execute('INSERT INTO events VALUES (?, ?, 1, 1)', (mid, uid))
                 self.store.connection.execute('''INSERT INTO users VALUES (?, ?, 1)
@@ -425,7 +437,10 @@ class Tracker:
             self.owners[mid] = uid
         for mid in removed:
             self.retained[self.owners.pop(mid)].pop(mid, None)
-        if added or removed:
+        if refunded:
+            name, sent = self.users[PISTOL_ID]
+            self.users[PISTOL_ID] = (name, sent - len(refunded))
+        if added or removed or refunded:
             self.revision += 1
 
     def cap_for(self, user_id: int) -> int | None:
@@ -643,6 +658,7 @@ def create_client(settings: Settings, store: Store, *, config_path: Path | None 
             intents.guilds = True
             intents.guild_messages = True
             intents.guild_reactions = True
+            intents.message_content = True
             super().__init__(intents=intents, max_messages=None, allowed_mentions=discord.AllowedMentions.none())
             self.channel: discord.TextChannel | None = None
             self.worker = None
@@ -1143,6 +1159,8 @@ def create_client(settings: Settings, store: Store, *, config_path: Path | None 
                 if self.user is not None and self.reader_jump.reader_id is not None and self.reader_jump.source_id is not None:
                     self.reader_jump.ensure_scope(self.channel)
                     self.reader_jump.observe(message, self.user.id)
+                if not counts_message(message.author.id, message.content):
+                    return
                 changed = await self.tracker.process(message.id, message.author.id, message.author.display_name, message.created_at,
                                                      reply_to=reply_source(message, settings.channel_id))
                 if changed:
