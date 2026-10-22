@@ -21,7 +21,7 @@ from typing import Awaitable, Callable, Sequence, Self, cast
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from tweet_pairs import PISTOL_ID, TweetPairs, counts_message, reply_source
+from tweet_pairs import PISTOL_ID, SAUCY_ID, TweetPairs, counts_message, reply_source
 
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger('messagecap')
@@ -361,11 +361,20 @@ class Tracker:
                 self.store.pairs.remember(message_id, reply_to, self.owners)
             self.revision += 1
             cap = self.cap_for(user_id)
-            if cap is not None and sent > cap and len(self.retained[user_id]) > 1:
-                while self.retained[user_id]:
+            paired_user = user_id in (PISTOL_ID, SAUCY_ID)
+            count = len(self.retained[user_id]) if paired_user else sent
+            protected = {message_id} if paired_user else set()
+            if user_id == SAUCY_ID and reply_to is not None:
+                protected.add(reply_to)
+            if cap is not None and count > cap and len(self.retained[user_id]) > 1:
+                while self.retained[user_id] and (not paired_user or len(self.retained[user_id]) > cap):
                     pairs = self.store.pairs.candidates(user_id, self.owners)
-                    unpaired = [mid for mid in self.retained[user_id] if mid not in pairs]
-                    candidate = self.choose(unpaired or list(pairs))
+                    candidates = [mid for mid in self.retained[user_id]
+                                  if mid not in protected and pairs.get(mid) not in protected]
+                    if not candidates:
+                        break
+                    unpaired = [mid for mid in candidates if mid not in pairs]
+                    candidate = self.choose(unpaired or candidates)
                     partner = pairs.get(candidate)
                     if partner is not None and self.cap_for(self.owners[partner]) is None:
                         partner = None
@@ -880,13 +889,16 @@ def create_client(settings: Settings, store: Store, *, config_path: Path | None 
                     window = f'since reset <t:{int(datetime.fromisoformat(reset_at).timestamp())}:f>' if reset_at else f'today ({tracker.day})'
                     local = tracker.now().astimezone(tracker.tz)
                     midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), tzinfo=tracker.tz)
-                    display_cap = f'{cap}/day' if cap is not None else 'Unlimited'
-                    remaining = str(max(0, cap - sent)) if cap is not None else 'unlimited'
+                    paired_user = uid in (PISTOL_ID, SAUCY_ID)
+                    display_cap = (f'{cap} retained' if paired_user else f'{cap}/day') if cap is not None else 'Unlimited'
+                    used = retained if paired_user else sent
+                    remaining = str(max(0, cap - used)) if cap is not None else 'unlimited'
                     text = (f'**{discord.utils.escape_markdown(name)} · {window}**\n'
                             f'Channel: <#{settings.channel_id}>\nCap: **{display_cap}** · {source}\n'
                             f'**{sent} sent · {retained} retained · {remaining} remaining**\n'
                             f'Next reset: <t:{int(midnight.timestamp())}:f> (<t:{int(midnight.timestamp())}:R>) · {tracker.tz.key}\n' +
                             ('You are exempt from cap deletions.' if cap is None else
+                             'Above the retained cap, an older eligible message or tweet pair is replaced; your new message and its reply source stay.' if paired_user else
                              'After the allowance is used, each new message replaces one random eligible message of yours. If it is your only tracked message, it stays.'))
                 await reply(interaction, text)
 

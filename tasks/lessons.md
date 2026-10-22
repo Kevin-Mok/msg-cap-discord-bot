@@ -35,3 +35,6 @@
 
 ## 2026-10-13 — Shared summary semantics
 - When a paired source/formatter summary uses a maximum to tolerate missing formatter replies, apply the requested maximum independently to sent and retained. Keep per-author accounting and cap enforcement separate; test deletion switching which account supplies the retained maximum.
+
+## 2026-10-22 — Protect arriving pairs during cap replacement
+- An unmatched-first cleanup pool must exclude the incoming Pistol/Saucy message and its reply source, or each new original is deleted before its formatter arrives. Enforce paired accounts against retained capacity so a later reply does not spend the same replacement twice; test the full original-then-reply arrival order, not just each account separately. Preserve other authors' sent-based policy.

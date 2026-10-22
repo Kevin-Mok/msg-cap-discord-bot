@@ -1,5 +1,7 @@
 # Paired tweet deletion
 
+Policy update (2026-10-22): [Keep the newest pair](keep-new-tweet-pair.md) supersedes the newest-message eligibility and sent-based cleanup described below. This document retains the original implementation history.
+
 Preserve complete Pistol/Saucy tweet pairs by deleting unmatched messages first; when a paired message must go, delete its matching counterpart too. Preserve per-author sent counts and existing single-message fallback.
 
 Scope: `bot.py` integrates a focused `tweet_pairs.py` module; restart history recovers references; tests cover live pairing, recovery and failure handling. README and smoke tests describe the behavior.

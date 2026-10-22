@@ -45,16 +45,63 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         await self.send(2, PISTOL)
         await self.send(11, SAUCY, 2)
 
-    async def test_pistol_over_cap_prefers_unmatched_original(self):
+    async def test_pistol_over_cap_preserves_new_original(self):
         await self.seed()
         await self.send(3, PISTOL)
-        self.assertEqual(self.deleted, [3])
+        self.assertEqual(self.deleted, [1, 10])
         self.assertEqual(dict((uid, (sent, retained)) for uid, _, sent, retained in self.tracker.rows()),
-                         {PISTOL: (3, 2), SAUCY: (2, 2)})
+                         {PISTOL: (3, 2), SAUCY: (2, 1)})
+
+    async def test_new_pair_replaces_one_old_pair_without_second_cleanup(self):
+        await self.seed()
+        await self.send(3, PISTOL)
+        await self.send(12, SAUCY, 3)
+        self.assertEqual(self.deleted, [1, 10])
+        self.assertEqual(set(self.tracker.owners), {2, 11, 3, 12})
+        self.assertEqual({uid: (sent, retained) for uid, _, sent, retained in self.tracker.rows()},
+                         {PISTOL: (3, 2), SAUCY: (3, 2)})
+
+    async def test_random_choice_can_select_another_older_pair(self):
+        await self.seed()
+        self.tracker.choose = lambda ids: ids[-1]
+        await self.send(3, PISTOL)
+        await self.send(12, SAUCY, 3)
+        self.assertEqual(self.deleted, [2, 11])
+        self.assertEqual(set(self.tracker.owners), {1, 10, 3, 12})
+
+    async def test_new_saucy_reply_protects_its_source_from_older_duplicate(self):
+        await self.seed()
+        await self.send(12, SAUCY, 1)
+        self.assertEqual(self.deleted, [11, 2])
+        self.assertEqual(set(self.tracker.owners), {1, 10, 12})
+
+    async def test_pair_accounts_refill_retained_capacity_after_manual_delete(self):
+        await self.seed()
+        await self.tracker.removed([1, 10])
+        await self.send(3, PISTOL)
+        await self.send(12, SAUCY, 3)
+        self.assertEqual(self.deleted, [])
+        self.assertEqual(set(self.tracker.owners), {2, 11, 3, 12})
+
+    async def test_missing_old_candidate_stops_when_retained_reaches_cap(self):
+        await self.send(1, PISTOL)
+        await self.send(2, PISTOL)
+        self.missing.add(1)
+        await self.send(3, PISTOL)
+        self.assertEqual(self.deleted, [])
+        self.assertEqual(set(self.tracker.owners), {2, 3})
+
+    async def test_only_protected_source_does_not_delete_new_reply(self):
+        self.tracker.cap = 1
+        await self.send(1, PISTOL)
+        await self.send(10, SAUCY, 1)
+        await self.send(11, SAUCY, 1)
+        self.assertEqual(self.deleted, [])
+        self.assertEqual(set(self.tracker.owners), {1, 10, 11})
 
     async def test_saucy_over_cap_deletes_matching_original(self):
         await self.seed()
-        await self.send(12, SAUCY, 1)
+        await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [10, 1])
 
     async def test_pairs_survive_tracker_restart(self):
@@ -62,13 +109,13 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         self.store.close()
         self.store = bot.Store(Path(self.tmp.name) / 'pairs.sqlite3')
         self.tracker = self.reopen()
-        await self.send(12, SAUCY, 1)
+        await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [10, 1])
 
     async def test_exempt_counterpart_falls_back_to_single(self):
         await self.seed()
         await self.tracker.clear_user_cap(PISTOL)
-        await self.send(12, SAUCY, 1)
+        await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [10])
         self.assertIn(1, self.tracker.owners)
 
@@ -90,7 +137,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         await self.seed()
         self.failed_ids.add(10)
         with self.assertLogs('messagecap', level='ERROR'):
-            await self.send(12, SAUCY, 1)
+            await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [])
         self.assertIn(1, self.tracker.owners)
 
@@ -98,7 +145,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         await self.seed()
         self.failed_ids.add(1)
         with self.assertLogs('messagecap', level='ERROR'):
-            await self.send(12, SAUCY, 1)
+            await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [10])
         self.assertIn(1, self.tracker.owners)
         self.assertNotIn(10, self.tracker.owners)
@@ -106,7 +153,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_counterpart_is_reconciled(self):
         await self.seed()
         self.missing.add(1)
-        await self.send(12, SAUCY, 1)
+        await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [10])
         self.assertNotIn(1, self.tracker.owners)
 
@@ -119,12 +166,20 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(2, self.tracker.owners)
         self.assertIn(10, self.tracker.owners)
 
-    async def test_unmatched_saucy_preserves_complete_pairs(self):
+    async def test_new_unmatched_saucy_is_preserved(self):
         await self.seed()
         await self.send(12, SAUCY)
-        self.assertEqual(self.deleted, [12])
-        self.assertIn(1, self.tracker.owners)
-        self.assertIn(10, self.tracker.owners)
+        self.assertEqual(self.deleted, [10, 1])
+        self.assertIn(12, self.tracker.owners)
+        self.assertIn(2, self.tracker.owners)
+
+    async def test_older_unmatched_saucy_precedes_complete_pair(self):
+        await self.send(1, PISTOL)
+        await self.send(10, SAUCY, 1)
+        await self.send(11, SAUCY)
+        await self.send(12, SAUCY)
+        self.assertEqual(self.deleted, [11])
+        self.assertEqual(set(self.tracker.owners), {1, 10, 12})
 
     async def test_deleted_reply_makes_original_unmatched(self):
         await self.seed()
@@ -158,7 +213,8 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
         for post in (message(1, PISTOL), message(10, SAUCY, 1), message(2, PISTOL),
                      message(11, SAUCY, 2), message(12, SAUCY, 1, 999)):
             await client.process_message(post)
-        self.assertEqual(self.deleted, [12])
+        self.assertEqual(self.deleted, [10, 1])
+        self.assertIn(12, self.tracker.owners)
         self.assertEqual(self.store.connection.execute('SELECT * FROM tweet_pairs ORDER BY reply_id').fetchall(),
                          [(10, 1), (11, 2)])
 
@@ -175,5 +231,5 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
                 yield post
         self.assertTrue(await RestartRecovery(self.tracker).refresh(SimpleNamespace(history=history), 999))
         self.assertEqual(self.deleted, [])
-        await self.send(12, SAUCY, 1)
+        await self.send(12, SAUCY, 2)
         self.assertEqual(self.deleted, [10, 1])

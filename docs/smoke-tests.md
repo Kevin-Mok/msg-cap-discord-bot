@@ -113,7 +113,7 @@ Use two human accounts and SaucyBot: one human posting account and one reader. S
 ## Slash discovery and private feedback
 
 - Action: Invite/re-authorize the bot with the bot and applications.commands scopes; allow View Channel, Send Messages, Read Message History, and Manage Messages. Start the bot and type `/cap` in the configured text channel.
-  Expected: `/cap_channel`, `/cap_user`, `/cap_default`, `/cap_clear`, `/cap_status`, `/cap_reset`, and `/cap_help` are registered for the server. Moderator command visibility follows Discord permissions. Message Content intent is not required.
+  Expected: `/cap_channel`, `/cap_user`, `/cap_default`, `/cap_clear`, `/cap_status`, `/cap_reset`, and `/cap_help` are registered for the server. Moderator command visibility follows Discord permissions. Message Content Intent must be enabled for Pistol tweet-link counting.
 - Action: As an ordinary member with Use Application Commands, run `/cap_help`, `/cap_status`, and `/cap_status user:@Alice` using the member picker.
   Expected: Private replies show concise help or the chosen member's status, effective cap/source, sent/retained counts, remaining allowance, channel, accounting window, timezone, and next midnight reset. Replies cause no mentions or public channel clutter.
 - Action: Run `/cap_status` in another server text channel; inspect command availability in a DM.
@@ -268,13 +268,15 @@ Check the shared display while verifying that the two accounts still have indepe
 
 Use a private channel with the actual Pistol and SaucyBot accounts. Record existing caps and restore them afterward. Restart the bot with the updated code before these checks.
 
-- Action: Set both personal caps to 3, reset both accounts, and generate two Pistol originals with matching Saucy replies. Post two more Pistol originals while Saucy is unavailable.
-  Expected: Cap cleanup deletes an unmatched Pistol original and preserves both complete pairs. Selection is random within the unmatched pool. When the only unmatched original is the newest post, that newest original is eligible for deletion before Saucy responds.
+- Action: Set both personal caps to 2, reset both accounts, and generate two Pistol originals with matching Saucy replies. Post a third original, inspect before Saucy responds, then allow its reply.
+  Expected: The new original survives; one random older original and its matching Saucy reply disappear. The new Saucy reply survives without another deletion. Each account ends at 3 sent / 2 retained. Repeat with Saucy unavailable and an older unmatched original present: that older unmatched original takes priority over complete pairs.
+- Action: After one pair is removed, inspect `/cap_status` for each account before the new Saucy reply arrives.
+  Expected: Pistol shows 3 sent / 2 retained / 0 remaining; Saucy shows 2 sent / 1 retained / 1 remaining. Both label the cap as retained and explain that the incoming message and source stay protected.
 - Action: With both originals retained, set Saucy's cap to 2 and generate a further Saucy reply to one of those originals.
-  Expected: If every Saucy message has a retained Pistol source, one selected Saucy message and its exact Pistol source disappear together. Sent counters remain unchanged by deletion; retained counters decrease for both accounts. An unmatched Saucy message takes priority if present.
+  Expected: If retained Saucy messages exceed its cap, an older eligible Saucy message and its exact Pistol source disappear together. The incoming reply and its source stay protected, including when an older reply points at the same source. Sent counters remain unchanged by deletion; retained counters decrease for both accounts. An older unmatched Saucy message takes priority if present. If every older candidate shares the protected source, no safe deletion occurs and retained may temporarily exceed cap.
 - Action: Repeat after restarting the bot; also restart after creating a complete pair while the cap bot was offline.
   Expected: Persisted/history-recovered reply links support the same cleanup priority. Recovery itself never deletes posts.
 - Action: Clear Pistol's personal cap with `/cap_clear user:@Pistol`, then trigger Saucy cap cleanup with only matching replies present. Repeat after resetting only Pistol instead of exempting it.
   Expected: Exempt Pistol originals and originals outside Pistol's reset window remain untouched. Saucy cap cleanup still works for Saucy. Restore prior cap settings afterward.
 - Action: Run the three isolated preview scenarios with `scripts/preview_pair_cleanup.py --scenario unmatched`, `--scenario paired`, and `--scenario exempt` using the project virtualenv Python.
-  Expected: They report deleted IDs `[3]`, `[10, 1]`, and `[10]`, respectively. No Discord connection or live database modification occurs. Add `--plain` for ASCII output.
+  Expected: They assert deleted IDs `[1, 10]`, `[10, 1]`, and `[10]`, respectively. The unmatched scenario sends the new original and reply and retains IDs `[2, 3, 11, 12]`. No Discord connection or live database modification occurs. Add `--plain` for ASCII output.

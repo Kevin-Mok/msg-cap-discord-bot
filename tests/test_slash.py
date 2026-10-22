@@ -258,6 +258,24 @@ class SlashTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.client.tracker.cap_for(7), 50)
             self.assertTrue(interaction.messages[-1]['ephemeral'])
 
+    async def test_status_uses_retained_capacity_only_for_pair_accounts(self):
+        for uid, remaining, label in ((bot.PISTOL_ID, 1, '2 retained'),
+                                      (bot.SAUCY_ID, 1, '2 retained'), (7, 0, '2/day')):
+            with self.subTest(uid=uid):
+                await self.client.tracker.set_user_cap(uid, 2)
+                for mid in (uid + 1, uid + 2):
+                    await self.client.tracker.process(mid, uid, 'Alice', datetime.now(timezone.utc))
+                await self.client.tracker.removed([uid + 1])
+                status = FakeInteraction(self.member(uid))
+                await self.invoke('cap_status', status)
+                text = status.messages[-1]['content']
+                self.assertIn(f'2 sent · 1 retained · {remaining} remaining', text)
+                self.assertIn(f'Cap: **{label}**', text)
+                if uid == 7:
+                    self.assertIn('each new message replaces', text)
+                else:
+                    self.assertIn('new message and its reply source stay', text)
+
     async def test_mutations_defer_persist_and_show_effective_status(self):
         inter = FakeInteraction(self.admin)
         await self.invoke('cap_user', inter, user=self.user, limit=2)

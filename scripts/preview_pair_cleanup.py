@@ -28,10 +28,17 @@ async def preview(scenario: str, plain: bool) -> None:
             await tracker.process(11, SAUCY_ID, 'Saucy', now, reply_to=2)
             if scenario == 'unmatched':
                 await tracker.process(3, PISTOL_ID, 'Pistol', now)
+                await tracker.process(12, SAUCY_ID, 'Saucy', now, reply_to=3)
             else:
                 if scenario == 'exempt':
                     await tracker.clear_user_cap(PISTOL_ID)
-                await tracker.process(12, SAUCY_ID, 'Saucy', now, reply_to=1)
+                await tracker.process(12, SAUCY_ID, 'Saucy', now, reply_to=2)
+            expected = {
+                'unmatched': ([1, 10], [2, 3, 11, 12]),
+                'paired': ([10, 1], [2, 11, 12]),
+                'exempt': ([10], [1, 2, 11, 12]),
+            }
+            assert (deleted, sorted(tracker.owners)) == expected[scenario]
             print(f'{"" if plain else "🐦 "}Scenario: {scenario}')
             print(f'{"" if plain else "🗑️ "}Deleted message IDs: {deleted}')
             print(f'{"" if plain else "📥 "}Retained message IDs: {sorted(tracker.owners)}')
@@ -42,7 +49,7 @@ async def preview(scenario: str, plain: bool) -> None:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--scenario', choices=('unmatched', 'paired', 'exempt'), default='unmatched',
-                        help='Choose unmatched-first cleanup, pair fallback or exempt counterpart.')
+                        help='Choose new-original/reply arrival, paired reply cleanup or exempt counterpart.')
     parser.add_argument('--plain', action='store_true', help='Use ASCII output without emoji.')
     args = parser.parse_args()
     asyncio.run(preview(args.scenario, args.plain))
