@@ -39,7 +39,7 @@ SaucyBot replies leave the original human post and its X/Twitter link in place. 
 
 Preview isolated cleanup without connecting to Discord: `.venv/bin/python scripts/preview_pair_cleanup.py --scenario unmatched` (also `paired` or `exempt`; `--plain` removes emojis). The default scenario sends a new original and its reply, asserts one old pair was deleted, and keeps both new messages. See [the current pair cleanup plan](plans/keep-new-tweet-pair.md) for verification and rollback.
 
-The bot edits existing status messages at most once per second when counts or the jump change, and skips identical updates. After new posts, it relocates the summary near the bottom at most once every five seconds; reactions alone edit it in place. Discord cannot permanently anchor a message there. Large scoreboards use multiple messages. At local midnight, tracking and the displayed day reset without deleting yesterday's human messages.
+The bot edits existing status messages at most once per second when counts or the jump change, and skips identical updates. After new tracked posts, it relocates the summary to the bottom on the next worker tick (about one second), replacing the old status batch; reactions alone edit it in place. Discord cannot permanently anchor a message there. Large scoreboards use multiple messages. At local midnight, tracking and the displayed day reset without deleting yesterday's human messages.
 
 ### Jump directly to the oldest unreacted tweet
 
@@ -92,6 +92,20 @@ Subsequent starts need no token entry:
 
 Stop with Ctrl+C. Keep one process running for this bot token; that process handles all configured servers. Both wrappers forward options to the Python CLI. Setup adds `--setup` automatically; for example, `./scripts/setup.sh --cap 3` selects a test-cap prompt default. Run supports options such as `./scripts/run.sh --check`.
 
+### Run as a systemd user service
+
+`scripts/twitter-cap-bot.service` runs `bot.py` with the project virtual environment, restarts it if it exits, and starts it at boot. It assumes the project is at `~/coding/twitter-cap-bot`; edit `WorkingDirectory` and `ExecStart` in the installed copy if your checkout differs. Stop any manually started bot first so only one process uses the token.
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp scripts/twitter-cap-bot.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now twitter-cap-bot.service
+loginctl enable-linger "$USER"
+```
+
+Check status or follow logs with `systemctl --user status twitter-cap-bot.service` and `journalctl --user -u twitter-cap-bot.service -f`. Restart after code updates with `systemctl --user restart twitter-cap-bot.service`; stop it with `systemctl --user disable --now twitter-cap-bot.service`.
+
 ## Set or repair a server’s channel
 
 Run `/cap_channel channel:#your-channel` in that server. You can change a working channel or repair an unavailable one without restarting. If slash commands are missing, select the actual bot mention and send:
@@ -118,7 +132,7 @@ If registration fails, the reply includes a re-authorization link with `applicat
 
 ## Discord slash commands
 
-Use cap/status/reset commands in **this server’s configured text channel**. `/cap_channel` is also available elsewhere in the same server. Select members from Discord's native picker; do not type a user ID. All replies are private to the requester, and the public scoreboard updates through its normal one-second edit throttle and five-second sticky relocation throttle.
+Use cap/status/reset commands in **this server’s configured text channel**. `/cap_channel` is also available elsewhere in the same server. Select members from Discord's native picker; do not type a user ID. All replies are private to the requester, and the public scoreboard updates through its normal one-second edit throttle and relocates after new tracked posts.
 
 | Command | Who can use it | Effect |
 | --- | --- | --- |

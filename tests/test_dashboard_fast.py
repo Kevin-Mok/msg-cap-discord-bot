@@ -94,7 +94,7 @@ class DashboardFastTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.operations, [])
         self.assertEqual(self.dashboard.published, self.tracker.revision)
 
-    async def test_only_post_activity_relocates_and_at_most_every_five_seconds(self):
+    async def test_only_post_activity_relocates_on_next_refresh(self):
         await self.counted()
         await self.dashboard.refresh()
         first = list(self.live)
@@ -102,24 +102,19 @@ class DashboardFastTests(unittest.IsolatedAsyncioTestCase):
         await self.tracker.process(2, 7, 'Alice', self.now)
         self.clock = 1
         await self.dashboard.refresh()
-        self.assertEqual(list(self.live), first)
-        self.clock = 5
-        await self.dashboard.refresh()
         second = list(self.live)
         self.assertNotEqual(second, first)
         await self.tracker.set_user_cap(7, 10)
-        self.clock = 6
+        self.clock = 2
         await self.dashboard.refresh()
         self.assertEqual(list(self.live), second)
         self.dashboard.note_activity()
-        self.clock = 9
+        self.clock = 3
         await self.dashboard.refresh()
-        self.assertEqual(list(self.live), second)
-        self.clock = 10
-        await self.dashboard.refresh()
-        self.assertNotEqual(list(self.live), second)
+        third = list(self.live)
+        self.assertNotEqual(third, second)
         sends = [row[2] for row in self.operations if row[0] == 'send']
-        self.assertEqual(sends, [0, 5, 10])
+        self.assertEqual(sends, [0, 1, 3])
 
     async def test_missing_edited_message_replaces_entire_batch(self):
         await self.counted()

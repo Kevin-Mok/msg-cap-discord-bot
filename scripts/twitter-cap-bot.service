@@ -1,0 +1,17 @@
+[Unit]
+Description=Twitter Cap Discord bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/coding/twitter-cap-bot
+ExecStart=%h/coding/twitter-cap-bot/.venv/bin/python %h/coding/twitter-cap-bot/bot.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+
+[Install]
+WantedBy=default.target

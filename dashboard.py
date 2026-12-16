@@ -1,4 +1,4 @@
-"""Coalesced status edits with separately throttled sticky relocation."""
+"""Coalesced status edits that relocate the summary after new posts."""
 
 from __future__ import annotations
 
@@ -29,7 +29,6 @@ class Dashboard:
         self._contents: list[str] | None = None
         self._signature: object = None
         self._batch_ids: list[tuple[int, int]] = []
-        self._last_relocation = float('-inf')
         self._activity = 0
         self._published_activity = 0
 
@@ -61,8 +60,7 @@ class Dashboard:
             statuses = self.store.status_ids()
             activity = self._activity
             fast = self.edit is not None
-            relocate = (fast and activity != self._published_activity
-                        and now - self._last_relocation >= 5)
+            relocate = fast and activity != self._published_activity
             replace = (not fast or self.published == -1 or self._contents is None
                        or statuses != self._batch_ids or len(contents) != len(statuses)
                        or relocate)
@@ -84,7 +82,6 @@ class Dashboard:
                 if replace:
                     if not await self._replace(contents):
                         return
-                    self._last_relocation = now
                     self._published_activity = activity
                 if self.tracker.retired:
                     return
